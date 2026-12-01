@@ -9,7 +9,7 @@ java -cp target/benchmarks-parquet-1.18.2.jar bench.GenerateFiles data 2000000
 (cd spark && mvn -q compile dependency:build-classpath -Dmdep.outputFile=target/cp.txt)
 ```
 
-Then run the command shown under each chart in [the post](https://namolovan.com/blog/parquet-page-copy/). `results/raw/` has the data behind the
+Then run the command shown under each chart in [the post](https://namolovan.com/blog/parquet-java-performance-regression/). `results/raw/` has the data behind the
 published charts; `python3 make_figures.py` redraws them from it. Memory numbers in the memory
 chart are typed into `fig_alloc()` from `compare.py` output and the Spark logs.
 
