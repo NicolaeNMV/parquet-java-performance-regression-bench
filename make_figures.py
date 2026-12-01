@@ -71,7 +71,7 @@ def fig_hero():
     base = statistics.fmean(d[("UNCOMPRESSED", "base")])
     rows = [("Before the change", "parquet-java 1.18.2", "base", "1"),
             ("With the corruption fix", "PR #3801, not yet released", "gh3150", "2"),
-            ("With my fix", "PR #3968, approved", "optA", "3")]
+            ("With my fix", "PR #3968, merged", "optA", "3")]
     W, H = 760, 290
     x0, x1, top, rh = 250, 640, 118, 52
     vmax = 140
