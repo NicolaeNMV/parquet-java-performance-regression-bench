@@ -1,4 +1,4 @@
-# Benchmarks behind "Preventing a 28% Regression in the parquet-java Library"
+# Benchmarks behind "Preventing a 28% regression in the parquet-java library"
 
 Needs JDK 25, Maven, git, Python 3; async-profiler 4.6 for the flame graph. Run from this folder.
 
