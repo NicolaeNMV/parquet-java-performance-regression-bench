@@ -1,0 +1,1 @@
+[{"benchmark":"SparkScan","params":{"codec":"UNCOMPRESSED"},"primaryMetric":{"rawData":[[664.069938,652.32261,519.873238,563.461088,564.963384]]},"secondaryMetrics":{"gc.alloc.rate.norm":{"score":159088048}}}]

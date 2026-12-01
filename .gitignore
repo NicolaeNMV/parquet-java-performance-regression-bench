@@ -1,0 +1,8 @@
+target/
+overrides/
+data/
+upstream/
+img/
+__pycache__/
+dependency-reduced-pom.xml
+results/raw/*mine*/

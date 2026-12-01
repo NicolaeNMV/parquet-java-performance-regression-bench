@@ -1,0 +1,1 @@
+[{"benchmark":"SparkScan","params":{"codec":"ZSTD"},"primaryMetric":{"rawData":[[611.8589,597.754111,618.74379,703.399644,673.925235]]},"secondaryMetrics":{"gc.alloc.rate.norm":{"score":294869192}}}]

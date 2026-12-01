@@ -1,0 +1,117 @@
+diff --git a/parquet-hadoop/src/main/java/org/apache/parquet/hadoop/CodecFactory.java b/parquet-hadoop/src/main/java/org/apache/parquet/hadoop/CodecFactory.java
+index c9391201..8d120a7c 100644
+--- a/parquet-hadoop/src/main/java/org/apache/parquet/hadoop/CodecFactory.java
++++ b/parquet-hadoop/src/main/java/org/apache/parquet/hadoop/CodecFactory.java
+@@ -87,6 +87,11 @@ public class CodecFactory implements CompressionCodecFactory {
+       return bytes;
+     }
+ 
++    @Override
++    boolean returnsStableBytes() {
++      return true; // returns the input, which the caller owns
++    }
++
+     @Override
+     public void release() {}
+   };
+@@ -172,6 +177,15 @@ public class CodecFactory implements CompressionCodecFactory {
+       decompressor = CodecPool.getDecompressor(codec);
+     }
+ 
++    private boolean materializesEagerly() {
++      return codec instanceof ZstandardCodec || codec instanceof Lz4RawCodec;
++    }
++
++    @Override
++    boolean returnsStableBytes() {
++      return materializesEagerly(); // a fresh array; the lazy stream of other codecs is tied to the decompressor
++    }
++
+     @Override
+     public BytesInput decompress(BytesInput bytes, int decompressedSize) throws IOException {
+       final BytesInput decompressed;
+@@ -185,7 +199,7 @@ public class CodecFactory implements CompressionCodecFactory {
+       // LZ4_RAW: requires one-shot decompression; the lazy StreamBytesInput.writeInto() path reads via
+       // Channels.newChannel() in ~8KB chunks, causing the decompressor to be called with an undersized
+       // output buffer (see #3478).
+-      if (codec instanceof ZstandardCodec || codec instanceof Lz4RawCodec) {
++      if (materializesEagerly()) {
+         decompressed = BytesInput.copy(BytesInput.from(is, decompressedSize));
+         is.close();
+       } else {
+@@ -502,5 +516,14 @@ public class CodecFactory implements CompressionCodecFactory {
+         throws IOException;
+ 
+     public abstract void release();
++
++    /**
++     * Whether the {@link BytesInput} returned by {@link #decompress(BytesInput, int)} stays valid when this
++     * decompressor is used again, so callers need not copy it. Package-private: only implementations in this
++     * package can opt in; any other implementation is assumed to reuse its buffers.
++     */
++    boolean returnsStableBytes() {
++      return false;
++    }
+   }
+ }
+diff --git a/parquet-hadoop/src/main/java/org/apache/parquet/hadoop/ColumnChunkPageReadStore.java b/parquet-hadoop/src/main/java/org/apache/parquet/hadoop/ColumnChunkPageReadStore.java
+index d36c4f4c..c371d7d1 100644
+--- a/parquet-hadoop/src/main/java/org/apache/parquet/hadoop/ColumnChunkPageReadStore.java
++++ b/parquet-hadoop/src/main/java/org/apache/parquet/hadoop/ColumnChunkPageReadStore.java
+@@ -177,8 +177,7 @@ class ColumnChunkPageReadStore implements PageReadStore, DictionaryPageReadStore
+                 bytes = BytesInput.from(blockDecryptor.decrypt(bytes.toByteArray(), dataPageAAD));
+               }
+               long start = System.nanoTime();
+-              decompressed =
+-                  BytesInput.copy(decompressor.decompress(bytes, dataPageV1.getUncompressedSize()));
++              decompressed = ownedCopy(decompressor.decompress(bytes, dataPageV1.getUncompressedSize()));
+               setDecompressMetrics(bytes, start);
+             }
+ 
+@@ -258,7 +257,7 @@ class ColumnChunkPageReadStore implements PageReadStore, DictionaryPageReadStore
+                     - dataPageV2.getDefinitionLevels().size()
+                     - dataPageV2.getRepetitionLevels().size());
+                 long start = System.nanoTime();
+-                pageBytes = BytesInput.copy(decompressor.decompress(pageBytes, uncompressedSize));
++                pageBytes = ownedCopy(decompressor.decompress(pageBytes, uncompressedSize));
+                 setDecompressMetrics(pageBytes, start);
+               }
+             }
+@@ -297,6 +296,24 @@ class ColumnChunkPageReadStore implements PageReadStore, DictionaryPageReadStore
+       });
+     }
+ 
++    /**
++     * The {@link BytesInputDecompressor} contract allows the returned bytes to be overwritten by the next call, but
++     * pages are kept after the decompressor moves on (GH-3150), so they are copied unless the decompressor guarantees
++     * stable output.
++     */
++    private BytesInput ownedCopy(BytesInput decompressed) throws IOException {
++      return returnsStableBytes() ? decompressed : BytesInput.copy(decompressed);
++    }
++
++    private BytesInput ownedCopy(BytesInput decompressed, ByteBufferReleaser releaser) throws IOException {
++      return returnsStableBytes() ? decompressed : decompressed.copy(releaser);
++    }
++
++    private boolean returnsStableBytes() {
++      return decompressor instanceof CodecFactory.BytesDecompressor
++          && ((CodecFactory.BytesDecompressor) decompressor).returnsStableBytes();
++    }
++
+     private void setDecompressMetrics(BytesInput bytes, long start) {
+       final ParquetMetricsCallback metricsCallback = options.getMetricsCallback();
+       if (metricsCallback != null) {
+@@ -327,9 +344,9 @@ class ColumnChunkPageReadStore implements PageReadStore, DictionaryPageReadStore
+         long start = System.nanoTime();
+         setDecompressMetrics(bytes, start);
+         DictionaryPage decompressedPage = new DictionaryPage(
+-            decompressor
+-                .decompress(bytes, compressedDictionaryPage.getUncompressedSize())
+-                .copy(releaser),
++            ownedCopy(
++                decompressor.decompress(bytes, compressedDictionaryPage.getUncompressedSize()),
++                releaser),
+             compressedDictionaryPage.getDictionarySize(),
+             compressedDictionaryPage.getEncoding());
+         if (compressedDictionaryPage.getCrc().isPresent()) {
